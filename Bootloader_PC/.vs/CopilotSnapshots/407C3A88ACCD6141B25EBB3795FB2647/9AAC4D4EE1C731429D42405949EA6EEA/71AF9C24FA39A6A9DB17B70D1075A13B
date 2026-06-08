@@ -1,0 +1,133 @@
+﻿using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
+using System.Windows.Shapes;
+using System.IO.Ports;
+using Microsoft.Win32;
+using System.IO;
+using System.Threading.Tasks;
+using System.Threading;
+
+namespace Bootloader_PC
+{
+    /// <summary>
+    /// Interaction logic for MainWindow.xaml
+    /// </summary>
+    public partial class MainWindow : Window
+    {
+        public MainWindow()
+        {
+            InitializeComponent();
+            LoadComPorts();
+        }
+
+        private void LogStatus(string message)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                StatusTextBox.AppendText($"{DateTime.Now:HH:mm:ss} - {message}\n");
+                StatusTextBox.ScrollToEnd();
+            });
+        }
+
+        private void LoadComPorts()
+        {
+            ComPortComboBox.Items.Clear();
+            try
+            {
+                var ports = SerialPort.GetPortNames();
+                foreach (var p in ports)
+                {
+                    ComPortComboBox.Items.Add(p);
+                }
+
+                if (ComPortComboBox.Items.Count > 0)
+                {
+                    ComPortComboBox.SelectedIndex = 0;
+                    LogStatus("COM ports loaded.");
+                }
+                else
+                {
+                    LogStatus("No COM ports found.");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogStatus($"Error enumerating COM ports: {ex.Message}");
+            }
+        }
+
+        private void RefreshPortsButton_Click(object sender, RoutedEventArgs e)
+        {
+            LoadComPorts();
+        }
+
+        private void ComPortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ComPortComboBox.SelectedItem != null)
+            {
+                LogStatus($"Selected port: {ComPortComboBox.SelectedItem}");
+            }
+        }
+
+        private async void UploadButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog();
+            dlg.Filter = "HEX files (*.hex)|*.hex|All files (*.*)|*.*";
+            dlg.Title = "Select HEX file to upload";
+            if (dlg.ShowDialog() == true)
+            {
+                var path = dlg.FileName;
+                LogStatus($"Selected file: {path}");
+                // show preview (first 50 lines)
+                try
+                {
+                    var lines = await ReadFirstLinesAsync(path, 50);
+                    BackendPreviewTextBox.Text = string.Join(Environment.NewLine, lines);
+                }
+                catch (Exception ex)
+                {
+                    LogStatus($"Error reading file: {ex.Message}");
+                }
+
+                // simulate upload progress
+                UploadProgressBar.Value = 0;
+                LogStatus("Starting upload...");
+                for (int i = 1; i <= 100; i++)
+                {
+                    UploadProgressBar.Value = i;
+                    if (i % 10 == 0)
+                        LogStatus($"Upload {i}%");
+                    await Task.Delay(35);
+                }
+
+                LogStatus("Upload completed.");
+            }
+        }
+
+        private Task<string[]> ReadFirstLinesAsync(string path, int maxLines)
+        {
+            return Task.Run(() =>
+            {
+                var list = new List<string>();
+                using (var sr = new StreamReader(path))
+                {
+                    string? line;
+                    int count = 0;
+                    while (count < maxLines && (line = sr.ReadLine()) != null)
+                    {
+                        list.Add(line);
+                        count++;
+                    }
+                }
+                return list.ToArray();
+            });
+        }
+    }
+}

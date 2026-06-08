@@ -1,0 +1,435 @@
+﻿using System.Text;
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
+using System.Windows.Shapes;
+using System.IO.Ports;
+using System.Management;
+using Microsoft.Win32;
+using System.IO;
+using System.Threading.Tasks;
+using System.Threading;
+
+namespace Bootloader_PC
+{
+    /// <summary>
+    /// Interaction logic for MainWindow.xaml
+    /// </summary>
+    public partial class MainWindow : Window
+    {
+        private SerialPort? _serialPort;
+        private const int BaudRate = 9600;
+        // enumerate all devices (no VID/PID filtering)
+        private ManagementEventWatcher? _creationWatcher;
+        private ManagementEventWatcher? _deletionWatcher;
+        private volatile bool _isPaused = false;
+        private List<byte> _hexBuffer = new List<byte>();
+        private int _sendIndex = 0;
+        private const int ChunkSize = 32;
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            LoadComPorts();
+            StartWmiWatcher();
+        }
+
+        private void LogStatus(string message)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                StatusTextBox.AppendText($"{DateTime.Now:HH:mm:ss} - {message}\n");
+                StatusTextBox.ScrollToEnd();
+            });
+        }
+
+        private void LoadComPorts()
+        {
+            ComPortComboBox.Items.Clear();
+            try
+            {
+                var list = EnumerateAllowedComPorts();
+                if (list.Count > 0)
+                {
+                    foreach (var (port, desc) in list)
+                    {
+                        var item = new ComboBoxItem() { Content = $"{port} - {desc}", Tag = port };
+                        ComPortComboBox.Items.Add(item);
+                    }
+                    ComPortComboBox.SelectedIndex = 0;
+                    LogStatus("COM ports loaded (from registry enumeration).");
+                }
+                else
+                {
+                    LogStatus("No ports found via registry enumeration; falling back to SerialPort.GetPortNames().");
+                    try
+                    {
+                        var names = SerialPort.GetPortNames();
+                        foreach (var n in names)
+                        {
+                            var item = new ComboBoxItem() { Content = n, Tag = n };
+                            ComPortComboBox.Items.Add(item);
+                        }
+                        if (ComPortComboBox.Items.Count > 0)
+                        {
+                            ComPortComboBox.SelectedIndex = 0;
+                            LogStatus("COM ports loaded (fallback).\nIf you need friendly names, run the app with elevated privileges or check device manager.");
+                        }
+                        else
+                        {
+                            LogStatus("No COM ports detected by SerialPort.GetPortNames(). Ensure device is connected and drivers are installed.");
+                        }
+                    }
+                    catch (Exception ex2)
+                    {
+                        LogStatus($"Fallback enumeration failed: {ex2.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogStatus($"Error enumerating COM ports: {ex.Message}");
+            }
+        }
+
+        private List<(string port, string desc)> EnumerateAllowedComPorts()
+        {
+            var results = new List<(string, string)>();
+            using (var enumKey = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Enum"))
+            {
+                if (enumKey == null) return results;
+                foreach (var deviceClass in enumKey.GetSubKeyNames())
+                {
+                    using (var classKey = enumKey.OpenSubKey(deviceClass))
+                    {
+                        if (classKey == null) continue;
+                        foreach (var instance in classKey.GetSubKeyNames())
+                        {
+                            using (var instanceKey = classKey.OpenSubKey(instance))
+                            {
+                                if (instanceKey == null) continue;
+                                try
+                                {
+                                    // read description and see if it exposes a PortName under Device Parameters
+                                    var deviceDesc = instanceKey.GetValue("DeviceDesc") as string ?? instanceKey.GetValue("FriendlyName") as string ?? instance;
+                                    using (var devParams = instanceKey.OpenSubKey("Device Parameters"))
+                                    {
+                                        var portName = devParams?.GetValue("PortName") as string;
+                                        if (!string.IsNullOrEmpty(portName))
+                                        {
+                                            results.Add((portName, deviceDesc));
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                }
+            }
+            return results;
+        }
+
+        private void RefreshPortsButton_Click(object sender, RoutedEventArgs e)
+        {
+            LoadComPorts();
+            // restart WMI watcher to ensure events are active
+            StartWmiWatcher();
+        }
+
+        private void ComPortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            var port = GetSelectedPortName();
+            if (!string.IsNullOrEmpty(port))
+                LogStatus($"Selected port: {port}");
+        }
+
+        private string? GetSelectedPortName()
+        {
+            if (ComPortComboBox.SelectedItem is ComboBoxItem cbi && cbi.Tag is string tag)
+                return tag;
+            if (ComPortComboBox.SelectedItem is string s)
+                return s;
+            return null;
+        }
+
+        private void StartWmiWatcher()
+        {
+            try
+            {
+                // stop previous watchers if any
+                try { _creationWatcher?.Stop(); _creationWatcher?.Dispose(); } catch { }
+                try { _deletionWatcher?.Stop(); _deletionWatcher?.Dispose(); } catch { }
+
+                // Watch for creation of new PnP devices
+                var creationQuery = new WqlEventQuery("SELECT * FROM __InstanceCreationEvent WITHIN 2 WHERE TargetInstance ISA 'Win32_PnPEntity'");
+                _creationWatcher = new ManagementEventWatcher(creationQuery);
+                _creationWatcher.EventArrived += (s, e) => Dispatcher.Invoke(() => { LogStatus("Device created event detected."); LoadComPorts(); });
+                _creationWatcher.Start();
+
+                var deletionQuery = new WqlEventQuery("SELECT * FROM __InstanceDeletionEvent WITHIN 2 WHERE TargetInstance ISA 'Win32_PnPEntity'");
+                _deletionWatcher = new ManagementEventWatcher(deletionQuery);
+                _deletionWatcher.EventArrived += (s, e) => Dispatcher.Invoke(() => { LogStatus("Device removed event detected."); LoadComPorts(); });
+                _deletionWatcher.Start();
+            }
+            catch (Exception ex)
+            {
+                LogStatus($"Failed to start WMI watchers: {ex.Message}");
+            }
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            try
+            {
+                _creationWatcher?.Stop();
+                _creationWatcher?.Dispose();
+                _deletionWatcher?.Stop();
+                _deletionWatcher?.Dispose();
+            }
+            catch { }
+            base.OnClosed(e);
+        }
+
+        private void OpenPortButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_serialPort != null && _serialPort.IsOpen)
+            {
+                try { _serialPort.Close(); } catch { }
+                if (_serialPort != null)
+                    _serialPort.DataReceived -= SerialPort_DataReceived;
+                _serialPort = null;
+                OpenPortButton.Content = "Open Port";
+                LogStatus("Port closed.");
+                return;
+            }
+
+            var portName = GetSelectedPortName();
+            if (string.IsNullOrEmpty(portName))
+            {
+                LogStatus("No COM port selected.");
+                return;
+            }
+            try
+            {
+                _serialPort = new SerialPort(portName, BaudRate, Parity.None, 8, StopBits.One);
+                _serialPort.ReadTimeout = 500;
+                _serialPort.WriteTimeout = 500;
+                _serialPort.DataReceived += SerialPort_DataReceived;
+                _serialPort.Open();
+                OpenPortButton.Content = "Close Port";
+                LogStatus($"Opened {_serialPort.PortName} @ {BaudRate}.");
+            }
+            catch (Exception ex)
+            {
+                LogStatus($"Failed to open port {portName}: {ex.Message}");
+                _serialPort = null;
+            }
+        }
+
+        private void SerialPort_DataReceived(object? sender, SerialDataReceivedEventArgs e)
+        {
+            try
+            {
+                if (_serialPort == null) return;
+
+                var data = _serialPort.ReadExisting();
+
+                Dispatcher.Invoke(() =>
+                {
+                    MonitorTextBox.AppendText(data);
+                    MonitorTextBox.ScrollToEnd();
+                });
+
+                foreach (var ch in data)
+                {
+                    if (ch == 'g')
+                    {
+                        Dispatcher.Invoke(() => SendNextChunk());
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogStatus($"Error reading from serial: {ex.Message}");
+            }
+        }
+        private void SendNextChunk()
+        {
+            if (_serialPort == null || !_serialPort.IsOpen)
+                return;
+
+            if (_sendIndex >= _hexBuffer.Count)
+            {
+                // DONE
+                try
+                {
+                    _serialPort.Write(new byte[] { (byte)'e' }, 0, 1);
+                    LogStatus("All data sent. Sent terminating 'e'.");
+                }
+                catch (Exception ex)
+                {
+                    LogStatus($"Error sending 'e': {ex.Message}");
+                }
+                return;
+            }
+
+            int remaining = _hexBuffer.Count - _sendIndex;
+            int chunkSize = Math.Min(ChunkSize, remaining);
+
+            byte[] chunk = _hexBuffer
+                .GetRange(_sendIndex, chunkSize)
+                .ToArray();
+
+            try
+            {
+                _serialPort.Write(chunk, 0, chunk.Length);
+
+                LogStatus($"Sent {_sendIndex} → {_sendIndex + chunkSize} ({chunkSize} bytes)");
+
+                _sendIndex += chunkSize;
+
+                UploadProgressBar.Value =
+                    (double)_sendIndex / _hexBuffer.Count * 100.0;
+            }
+            catch (Exception ex)
+            {
+                LogStatus($"Error sending chunk: {ex.Message}");
+            }
+        }
+        private void SendTextButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_serialPort == null || !_serialPort.IsOpen)
+            {
+                LogStatus("Port not open.");
+                return;
+            }
+            try
+            {
+                var text = SendTextBox.Text ?? string.Empty;
+                _serialPort.Write(text);
+                LogStatus($"Sent text: {text}");
+            }
+            catch (Exception ex)
+            {
+                LogStatus($"Error sending text: {ex.Message}");
+            }
+        }
+
+        private async void UploadButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog();
+            dlg.Filter = "HEX files (*.hex)|*.hex|All files (*.*)|*.*";
+            dlg.Title = "Select HEX file to upload";
+            if (dlg.ShowDialog() == true)
+            {
+                var path = dlg.FileName;
+                LogStatus($"Selected file: {path}");
+                try
+                {
+                    var lines = await ReadFirstLinesAsync(path, 50);
+                    BackendPreviewTextBox.Text = string.Join(Environment.NewLine, lines);
+                }
+                catch (Exception ex)
+                {
+                    LogStatus($"Error reading file: {ex.Message}");
+                }
+
+                // simulate upload progress
+                UploadProgressBar.Value = 0;
+                LogStatus("Starting upload...");
+                for (int i = 1; i <= 100; i++)
+                {
+                    UploadProgressBar.Value = i;
+                    if (i % 10 == 0)
+                        LogStatus($"Upload {i}%");
+                    await Task.Delay(35);
+                }
+
+                LogStatus("Upload completed.");
+            }
+        }
+
+        private Task<string[]> ReadFirstLinesAsync(string path, int maxLines)
+        {
+            return Task.Run(() =>
+            {
+                var list = new List<string>();
+                using (var sr = new StreamReader(path))
+                {
+                    string? line;
+                    int count = 0;
+                    while (count < maxLines && (line = sr.ReadLine()) != null)
+                    {
+                        list.Add(line);
+                        count++;
+                    }
+                }
+                return list.ToArray();
+            });
+        }
+
+        private async void SendHexButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_serialPort == null || !_serialPort.IsOpen)
+            {
+                LogStatus("Open the port before sending HEX data.");
+                return;
+            }
+
+            var text = BackendPreviewTextBox.Text ?? string.Empty;
+
+            var lines = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+            _hexBuffer.Clear();
+            _sendIndex = 0;
+
+            foreach (var line in lines)
+            {
+                try
+                {
+                    var parsed = ParseIntelHexLine(line);
+                    LogStatus($"The Hex Object Sent is: {parsed.ToString()}");
+                    if (parsed != null && parsed.Length > 0)
+                        _hexBuffer.AddRange(parsed);
+                }
+                catch (Exception ex)
+                {
+                    LogStatus($"Failed to parse line: {ex.Message}");
+                }
+            }
+
+            if (_hexBuffer.Count == 0)
+            {
+                LogStatus("No data parsed from HEX.");
+                return;
+            }
+
+            LogStatus($"Prepared {_hexBuffer.Count} bytes. Waiting for 'g'...");
+        }
+        private byte[]? ParseIntelHexLine(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return null;
+            if (!line.StartsWith(":")) throw new FormatException("Line does not start with ':'");
+            var hex = line.Substring(1).Trim();
+            if (hex.Length < 10) return null;
+            int byteCount = Convert.ToInt32(hex.Substring(0, 2), 16);
+            int recordType = Convert.ToInt32(hex.Substring(6, 2), 16);
+            if (recordType != 0) return null;
+            var dataHex = hex.Substring(8, byteCount * 2);
+            var data = new byte[byteCount];
+            for (int i = 0; i < byteCount; i++)
+            {
+                data[i] = Convert.ToByte(dataHex.Substring(i * 2, 2), 16);
+            }
+            return data;
+        }
+    }
+}

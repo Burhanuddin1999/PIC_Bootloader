@@ -1,0 +1,200 @@
+﻿using System.Text;
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
+using System.Windows.Shapes;
+using System.IO.Ports;
+using Microsoft.Win32;
+using System.IO;
+using System.Threading.Tasks;
+using System.Threading;
+
+namespace Bootloader_PC
+{
+    /// <summary>
+    /// Interaction logic for MainWindow.xaml
+    /// </summary>
+    public partial class MainWindow : Window
+    {
+        private SerialPort? _serialPort;
+        private const int BaudRate = 9600;
+        private const string AllowedVidPid = "VID_1A86&PID_7523";
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            LoadComPorts();
+        }
+
+        private void LogStatus(string message)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                StatusTextBox.AppendText($"{DateTime.Now:HH:mm:ss} - {message}\n");
+                StatusTextBox.ScrollToEnd();
+            });
+        }
+
+        private void LoadComPorts()
+        {
+            ComPortComboBox.Items.Clear();
+            try
+            {
+                var ports = new List<string>();
+                // Filter devices by registry entries and match VID/PID for prolific / ch340 style devices
+                using (var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM"))
+                {
+                    if (key != null)
+                    {
+                        foreach (var valueName in key.GetValueNames())
+                        {
+                            var value = key.GetValue(valueName) as string;
+                            if (string.IsNullOrEmpty(value) || ports.Contains(value))
+                                continue;
+
+                            // try to find corresponding device key under Enum to inspect device id
+                            try
+                            {
+                                using (var enumKey = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Enum"))
+                                {
+                                    if (enumKey != null)
+                                    {
+                                        foreach (var sub in enumKey.GetSubKeyNames())
+                                        {
+                                            using (var devKey = enumKey.OpenSubKey(sub))
+                                            {
+                                                if (devKey == null) continue;
+                                                foreach (var child in devKey.GetSubKeyNames())
+                                                {
+                                                    using (var childKey = devKey.OpenSubKey(child))
+                                                    {
+                                                        if (childKey == null) continue;
+                                                        // check friendly name or device id values
+                                                        var deviceDesc = childKey.GetValue("DeviceDesc") as string;
+                                                        var hardwareId = childKey.GetValue("HardwareID") as string[];
+                                                        if (!string.IsNullOrEmpty(deviceDesc) && deviceDesc.Contains(AllowedVidPid, StringComparison.OrdinalIgnoreCase))
+                                                        {
+                                                            ports.Add(value);
+                                                            break;
+                                                        }
+                                                        if (hardwareId != null)
+                                                        {
+                                                            foreach (var hid in hardwareId)
+                                                            {
+                                                                if (hid.IndexOf(AllowedVidPid, StringComparison.OrdinalIgnoreCase) >= 0)
+                                                                {
+                                                                    ports.Add(value);
+                                                                    break;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    if (ports.Contains(value)) break;
+                                                }
+                                            }
+                                            if (ports.Contains(value)) break;
+                                        }
+                                    }
+                                }
+                            }
+                            catch { /* ignore errors when probing enum */ }
+                        }
+                    }
+                }
+
+                foreach (var p in ports)
+                {
+                    ComPortComboBox.Items.Add(p);
+                }
+
+                if (ComPortComboBox.Items.Count > 0)
+                {
+                    ComPortComboBox.SelectedIndex = 0;
+                    LogStatus("COM ports loaded.");
+                }
+                else
+                {
+                    LogStatus("No COM ports found.");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogStatus($"Error enumerating COM ports: {ex.Message}");
+            }
+        }
+
+        private void RefreshPortsButton_Click(object sender, RoutedEventArgs e)
+        {
+            LoadComPorts();
+        }
+
+        private void ComPortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ComPortComboBox.SelectedItem != null)
+            {
+                LogStatus($"Selected port: {ComPortComboBox.SelectedItem}");
+            }
+        }
+
+        private async void UploadButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog();
+            dlg.Filter = "HEX files (*.hex)|*.hex|All files (*.*)|*.*";
+            dlg.Title = "Select HEX file to upload";
+            if (dlg.ShowDialog() == true)
+            {
+                var path = dlg.FileName;
+                LogStatus($"Selected file: {path}");
+                // show preview (first 50 lines)
+                try
+                {
+                    var lines = await ReadFirstLinesAsync(path, 50);
+                    BackendPreviewTextBox.Text = string.Join(Environment.NewLine, lines);
+                }
+                catch (Exception ex)
+                {
+                    LogStatus($"Error reading file: {ex.Message}");
+                }
+
+                // simulate upload progress
+                UploadProgressBar.Value = 0;
+                LogStatus("Starting upload...");
+                for (int i = 1; i <= 100; i++)
+                {
+                    UploadProgressBar.Value = i;
+                    if (i % 10 == 0)
+                        LogStatus($"Upload {i}%");
+                    await Task.Delay(35);
+                }
+
+                LogStatus("Upload completed.");
+            }
+        }
+
+        private Task<string[]> ReadFirstLinesAsync(string path, int maxLines)
+        {
+            return Task.Run(() =>
+            {
+                var list = new List<string>();
+                using (var sr = new StreamReader(path))
+                {
+                    string? line;
+                    int count = 0;
+                    while (count < maxLines && (line = sr.ReadLine()) != null)
+                    {
+                        list.Add(line);
+                        count++;
+                    }
+                }
+                return list.ToArray();
+            });
+        }
+    }
+}

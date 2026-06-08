@@ -1,0 +1,206 @@
+[p GLOBOPT AUTOSTATIC IEEE_DBL IEEE_FLT PIC14 PICREGULAR PICMID ]
+[d version 1.1 ]
+[d edition pro ]
+[d chip 16F877A ]
+[d frameptr 0 ]
+"5 C:\Program Files\Microchip\xc8\v3.10\pic\sources\c99\common\awdiv.c
+[v ___awdiv __awdiv `(i  1 e 2 0 ]
+"10 C:\Program Files\Microchip\xc8\v3.10\pic\sources\c99\common\sprcadd.c
+[v ___fladd __fladd `(d  1 e 4 0 ]
+"4 C:\Program Files\Microchip\xc8\v3.10\pic\sources\c99\common\Umul8_16.c
+[v __Umul8_16 _Umul8_16 `(ui  1 e 2 0 ]
+"6 C:\Program Files\Microchip\xc8\v3.10\pic\sources\c99\pic\__eeprom.c
+[v ___eecpymem __eecpymem `(v  1 e 1 0 ]
+"39
+[v ___memcpyee __memcpyee `(v  1 e 1 0 ]
+"32 C:\PICbootloader.X\newmain.c
+[v _UART_Init UART_Init `(v  1 e 1 0 ]
+"47
+[v _UART_Write UART_Write `(v  1 e 1 0 ]
+"53
+[v _UART_Write_Text UART_Write_Text `(v  1 e 1 0 ]
+"60
+[v _jumpi jumpi `(v  1 e 1 0 ]
+"70
+[v _ISR ISR `II(v  1 e 1 0 ]
+"103
+[v _flash_read flash_read `(us  1 e 2 0 ]
+"116
+[v _flash_latch_write flash_latch_write `(v  1 e 1 0 ]
+"138
+[v _FlashWriteWord FlashWriteWord `(v  1 e 1 0 ]
+"151
+[v _main main `(v  1 e 1 0 ]
+[s S66 . 1 `uc 1 RB0 1 0 :1:0 
+`uc 1 RB1 1 0 :1:1 
+`uc 1 RB2 1 0 :1:2 
+`uc 1 RB3 1 0 :1:3 
+`uc 1 RB4 1 0 :1:4 
+`uc 1 RB5 1 0 :1:5 
+`uc 1 RB6 1 0 :1:6 
+`uc 1 RB7 1 0 :1:7 
+]
+"231 C:/Program Files/Microchip/MPLABX/v6.30/packs/Microchip/PIC16Fxxx_DFP/1.7.162/xc8\pic\include\proc/pic16f877a.h
+[u S75 . 1 `S66 1 . 1 0 ]
+[v _PORTBbits PORTBbits `VES75  1 e 1 @6 ]
+"962
+[v _RCSTA RCSTA `VEuc  1 e 1 @24 ]
+"1057
+[v _TXREG TXREG `VEuc  1 e 1 @25 ]
+"1064
+[v _RCREG RCREG `VEuc  1 e 1 @26 ]
+[s S45 . 1 `uc 1 TRISB0 1 0 :1:0 
+`uc 1 TRISB1 1 0 :1:1 
+`uc 1 TRISB2 1 0 :1:2 
+`uc 1 TRISB3 1 0 :1:3 
+`uc 1 TRISB4 1 0 :1:4 
+`uc 1 TRISB5 1 0 :1:5 
+`uc 1 TRISB6 1 0 :1:6 
+`uc 1 TRISB7 1 0 :1:7 
+]
+"1390
+[u S54 . 1 `S45 1 . 1 0 ]
+[v _TRISBbits TRISBbits `VES54  1 e 1 @134 ]
+"1997
+[v _TXSTA TXSTA `VEuc  1 e 1 @152 ]
+"2078
+[v _SPBRG SPBRG `VEuc  1 e 1 @153 ]
+"2286
+[v _EEDATA EEDATA `VEuc  1 e 1 @268 ]
+"2293
+[v _EEADR EEADR `VEuc  1 e 1 @269 ]
+"2300
+[v _EEDATH EEDATH `VEuc  1 e 1 @270 ]
+"2307
+[v _EEADRH EEADRH `VEuc  1 e 1 @271 ]
+"2359
+[v _EECON2 EECON2 `VEuc  1 e 1 @397 ]
+"2517
+[v _CREN CREN `VEb  1 e 0 @196 ]
+"2562
+[v _EEPGD EEPGD `VEb  1 e 0 @3175 ]
+"2571
+[v _GIE GIE `VEb  1 e 0 @95 ]
+"2616
+[v _OERR OERR `VEb  1 e 0 @193 ]
+"2631
+[v _PEIE PEIE `VEb  1 e 0 @94 ]
+"2742
+[v _RCIE RCIE `VEb  1 e 0 @1125 ]
+"2745
+[v _RCIF RCIF `VEb  1 e 0 @101 ]
+"2748
+[v _RD RD `VEb  1 e 0 @3168 ]
+"2979
+[v _TRISC6 TRISC6 `VEb  1 e 0 @1086 ]
+"2982
+[v _TRISC7 TRISC7 `VEb  1 e 0 @1087 ]
+"3018
+[v _TRMT TRMT `VEb  1 e 0 @1217 ]
+"3048
+[v _WR WR `VEb  1 e 0 @3169 ]
+"3051
+[v _WREN WREN `VEb  1 e 0 @3170 ]
+"26 C:\PICbootloader.X\newmain.c
+[v _rx_buffer rx_buffer `VE[33]uc  1 e 33 0 ]
+"27
+[v _rx_index rx_index `VEuc  1 e 1 0 ]
+"28
+[v _command_ready command_ready `VEuc  1 e 1 0 ]
+"29
+[v _target_addr target_addr `us  1 e 2 0 ]
+"30
+[v _jump jump `VEuc  1 e 1 0 ]
+"151
+[v _main main `(v  1 e 1 0 ]
+{
+"187
+[v main@w w `uc  1 a 1 36 ]
+"185
+[v main@words words `[4]us  1 a 8 23 ]
+"202
+[v main@word word `us  1 a 2 32 ]
+"183
+[v main@b b `uc  1 a 1 34 ]
+"181
+[v main@buf_index buf_index `uc  1 a 1 37 ]
+"176
+[v main@remainder remainder `uc  1 a 1 35 ]
+"175
+[v main@full_blocks full_blocks `uc  1 a 1 31 ]
+"234
+} 0
+"60
+[v _jumpi jumpi `(v  1 e 1 0 ]
+{
+"68
+} 0
+"53
+[v _UART_Write_Text UART_Write_Text `(v  1 e 1 0 ]
+{
+[v UART_Write_Text@text text `*.24DCuc  1 p 1 5 ]
+"58
+} 0
+"47
+[v _UART_Write UART_Write `(v  1 e 1 0 ]
+{
+[v UART_Write@data data `uc  1 p 1 wreg ]
+[v UART_Write@data data `uc  1 p 1 wreg ]
+[v UART_Write@data data `uc  1 p 1 4 ]
+"50
+} 1
+"5 C:\Program Files\Microchip\xc8\v3.10\pic\sources\c99\common\awdiv.c
+[v ___awdiv __awdiv `(i  1 e 2 0 ]
+{
+"10
+[v ___awdiv@quotient quotient `i  1 a 2 2 ]
+"11
+[v ___awdiv@sign sign `uc  1 a 1 1 ]
+[v ___awdiv@counter counter `uc  1 a 1 0 ]
+"5
+[v ___awdiv@divisor divisor `i  1 p 2 4 ]
+[v ___awdiv@dividend dividend `i  1 p 2 6 ]
+"41
+} 0
+"32 C:\PICbootloader.X\newmain.c
+[v _UART_Init UART_Init `(v  1 e 1 0 ]
+{
+"44
+} 0
+"138
+[v _FlashWriteWord FlashWriteWord `(v  1 e 1 0 ]
+{
+"141
+[v FlashWriteWord@words words `[4]us  1 a 8 9 ]
+"140
+[v FlashWriteWord@base base `us  1 a 2 17 ]
+"142
+[v FlashWriteWord@i i `uc  1 a 1 19 ]
+"138
+[v FlashWriteWord@addr addr `us  1 p 2 4 ]
+[v FlashWriteWord@data data `us  1 p 2 6 ]
+"150
+} 0
+"103
+[v _flash_read flash_read `(us  1 e 2 0 ]
+{
+[v flash_read@addr addr `us  1 p 2 4 ]
+"114
+} 0
+"116
+[v _flash_latch_write flash_latch_write `(v  1 e 1 0 ]
+{
+"119
+[v flash_latch_write@i i `i  1 a 2 7 ]
+"116
+[v flash_latch_write@addr addr `us  1 p 2 4 ]
+[v flash_latch_write@data data `*.4us  1 p 1 6 ]
+"137
+} 0
+"70
+[v _ISR ISR `II(v  1 e 1 0 ]
+{
+"74
+[v ISR@data data `uc  1 a 1 3 ]
+"101
+} 0
