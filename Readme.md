@@ -104,13 +104,6 @@ Execution only transfers to the application after receiving the `;` command from
 
 This is intentional for debugging and controlled testing.
 
----
-
-### 2. No Interrupt Vector Relocation / Nesting
-
-Interrupt vectors are not relocated or fully handled between bootloader and application.
-
-Applications using interrupts may require modifications to behave correctly.
 
 ---
 
