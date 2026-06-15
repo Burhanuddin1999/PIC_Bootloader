@@ -146,10 +146,10 @@ It provides a simple GUI to:
 
 1. Select COM port
 2. Connect to device
-3. Load HEX file
-4. Click "Flash"
-5. Wait for completion
-6. Click "Start Application"
+3. Send Hex BYTE BY BYTE
+4. Reset the device
+5. AFter completion send ;
+
 
 ---
 
