@@ -2048,6 +2048,8 @@ volatile uint8_t rx_index = 0;
 volatile uint8_t command_ready = 0;
 uint16_t target_addr = 0x0400;
 volatile uint8_t jump= 0;
+volatile uint8_t jumped = 0;
+volatile uint8_t count = 0;
 
 void UART_Init(void) {
 
@@ -2083,12 +2085,14 @@ void jumpi ()
          {
 
            UART_Write_Text("Jumping \n");
-           __asm("goto 0x07D2");
+           jumped = 1;
+           __asm("goto 0x0400");
          }
 }
 
 void __attribute__((picinterrupt(("")))) ISR(void)
 {
+
     if (RCIF)
     {
         char data = RCREG;
@@ -2098,16 +2102,23 @@ void __attribute__((picinterrupt(("")))) ISR(void)
             CREN = 0;
             CREN = 1;
         }
-        if (data == ';' || rx_index == 31)
+
+        if (data == ';')
+        {
+           count += 1;
+                if (count == 2)
+                {
+                command_ready = 1;
+                jump = 1;
+                return;
+                }
+        }
+
+        if ( rx_index == 31)
         {
             rx_buffer[rx_index] = data;
             command_ready = 1;
 
-
-            if(data == ';')
-            {
-                jump = 1;
-            }
 
         }
         else if (rx_index < 33 - 1)
@@ -2118,6 +2129,11 @@ void __attribute__((picinterrupt(("")))) ISR(void)
 
 
     }
+     if (jumped == 1)
+        {
+
+            __asm("goto 0x0404");
+        }
 }
 
 uint16_t flash_read(uint16_t addr)

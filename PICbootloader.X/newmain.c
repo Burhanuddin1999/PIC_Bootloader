@@ -28,6 +28,8 @@ volatile uint8_t rx_index = 0;
 volatile uint8_t command_ready = 0; 
 uint16_t target_addr = 0x0400; // Your starting address, no need for volatile while the main loop changes this
 volatile uint8_t jump= 0;
+volatile uint8_t jumped = 0;
+volatile uint8_t count = 0;
 // --- Initialize UART ---
 void UART_Init(void) {
     // 1. Configure Baud Rate
@@ -63,12 +65,14 @@ void jumpi ()
          {
           // GIE = 0;      // Disable interrupts
            UART_Write_Text("Jumping \n");
-           asm("goto 0x07D2");
+           jumped = 1; 
+           asm("goto 0x0400");
          }
 }
 
 void __interrupt() ISR(void)
 {
+    
     if (RCIF)   // UART Receive Interrupt Flag
     {
         char data = RCREG;
@@ -78,17 +82,24 @@ void __interrupt() ISR(void)
             CREN = 0;
             CREN = 1;
         }
-        if (data == ';' || rx_index == 31)
+        
+        if (data == ';')
+        {
+           count += 1; 
+                if (count == 2)
+                {
+                command_ready = 1;
+                jump = 1;
+                return;
+                }
+        }
+        
+        if ( rx_index == 31)
         {
             rx_buffer[rx_index] = data;   // Null terminate, whats the use lol? GPT you 
             command_ready = 1;           // SET FLAG
            // rx_index = 0;                // Reset for next command
            // UART_Write_Text("IN ISR \n");
-            if(data == ';')
-            {
-                jump = 1;
-            }
-
         }
         else if (rx_index < RX_BUFFER_SIZE - 1)
         {
@@ -98,6 +109,11 @@ void __interrupt() ISR(void)
         // End condition (example: newline '\n')
        
     }
+     if (jumped == 1)
+        {
+           // UART_Write_Text("IN ISR...");
+            asm("goto 0x0404");
+        }
 }
 
 uint16_t flash_read(uint16_t addr)
